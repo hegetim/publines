@@ -3,7 +3,7 @@
  */
 
 import _ from "lodash";
-import { Author, BibMeta, Publication } from "./Metadata";
+import { Author, AuthorCredit, BibMeta, Publication } from "./Metadata";
 import { as, matchString } from "./Util";
 import { parseXml } from "./XmlUtils";
 
@@ -95,14 +95,10 @@ export const parsePublications = (raw: string) => {
             const informal = !!node.querySelector('*[publtype*="informal"]');
             const url = new URL(`https://dblp.org/${node.querySelector('* url')?.textContent}`);
             const year = Number.parseInt(node.querySelector('* year')?.textContent ?? "NaN");
-            // todo parse bibliographic information like pages, journal, volume, booktitle, ...
             const title = node.querySelector('* title')?.textContent ?? "untitled";
-            let authors: Author[] = [];
+            let authors: AuthorCredit[] = [];
             for (const elem of node.querySelectorAll('* author')) {
-                const pid = elem.getAttribute('pid');
-                if (pid !== null) {
-                    authors.push({ id: pid, name: elem.textContent ?? "" });
-                }
+                authors.push({ id: elem.getAttribute('pid'), name: elem.textContent ?? "" });
             }
             res.push({ title, authors, year, url, informal, metadata: parseBibMeta(node, tpe) });
         } // ignore publications of types "proceedings", "masterthesis", "www", "book"
@@ -113,36 +109,18 @@ export const parsePublications = (raw: string) => {
 const parseBibMeta = (r: Element, tpe: BibMeta['kind']): BibMeta => {
     const pages = parsePages(r.querySelector('* pages')?.textContent);
     const link = parseLink(r.querySelector('* ee')?.textContent);
-    const journal = r.querySelector('* journal')?.textContent;
-    const volume = r.querySelector('* volume')?.textContent;
-    const number = Number.parseInt(r.querySelector('* number')?.textContent ?? "NaN");
-    const booktitle = r.querySelector('* booktitle')?.textContent;
-    const school = r.querySelector('* school')?.textContent;
-    return matchString(tpe, {
-        article: () => {
-            if (journal && volume) {
-                return { kind: 'article', journal, volume, number: number ? number : undefined, pages, link };
-            } else { return parseBibMeta(r, 'incomplete'); }
-        },
-        incollection: () => {
-            if (booktitle) { return { kind: 'incollection', booktitle, pages, link }; }
-            else { return parseBibMeta(r, 'incomplete'); }
-        },
-        inproceedings: () => {
-            if (booktitle) { return { kind: 'inproceedings', booktitle, pages, link }; }
-            else { return parseBibMeta(r, 'incomplete'); }
-        },
-        masterthesis: () => {
-            if (school) { return { kind: 'masterthesis', school, pages, link }; }
-            else { return parseBibMeta(r, 'incomplete'); }
-        },
-        phdthesis: () => {
-            if (school) { return { kind: 'masterthesis', school, pages, link }; }
-            else { return parseBibMeta(r, 'incomplete'); }
-        },
-        incomplete: () => {
-            return { kind: 'incomplete', desc: tpe, link, pages: undefined };
-        },
+    const journal = r.querySelector('* journal')?.textContent ?? undefined;
+    const volume = r.querySelector('* volume')?.textContent ?? undefined;
+    const number = r.querySelector('* number')?.textContent ?? undefined;
+    const booktitle = r.querySelector('* booktitle')?.textContent ?? undefined;
+    const school = r.querySelector('* school')?.textContent ?? undefined;
+    return matchString<BibMeta['kind'], BibMeta>(tpe, {
+        article: () => ({ kind: 'article', journal, volume, number, pages, link }),
+        incollection: () => ({ kind: 'incollection', booktitle, pages, link }),
+        inproceedings: () => ({ kind: 'inproceedings', booktitle, pages, link }),
+        masterthesis: () => ({ kind: 'masterthesis', school, pages, link }),
+        phdthesis: () => ({ kind: 'phdthesis', school, pages, link }),
+        incomplete: () => ({ kind: 'incomplete', desc: tpe, link, pages }),
     });
 }
 

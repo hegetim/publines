@@ -4,7 +4,7 @@
 
 import React, { useState } from "react";
 import './Bibliography.css';
-import { assertExhaustive, cls, hash, intersperse, matchString } from "../model/Util";
+import { assertExhaustive, cls, intersperse, matchString } from "../model/Util";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faChevronDown, faChevronRight } from "@fortawesome/free-solid-svg-icons";
 import { Author, BibMeta, Publication } from "../model/Metadata";
@@ -18,8 +18,9 @@ export const Bibliography = (props: {
     const [isCollapsed, setCollapsed] = useState(true);
 
     const renderPublication = (p: Publication, i: number) => {
-        const authorNames = p.authors.map(a =>
-            <span key={hash(a)} {...cls("bib-author-name", "click-me")} onClick={() => props.setMainAuthor(a)}>{a.name}</span>
+        const authorNames = p.authors.map((a, j) => a.id === null
+            ? <span key={j} className="bib-author-name">{a.name}</span>
+            : <span key={j} {...cls("bib-author-name", "click-me")} onClick={() => props.setMainAuthor(a)}>{a.name}</span>
         );
         const authors = intersperse(authorNames, (_, i) =>
             <span key={`sep${i}`} className="bib-author-sep">{i === authorNames.length - 2 ? " and " : ", "}</span>
@@ -31,21 +32,21 @@ export const Bibliography = (props: {
             <a key="title" className={titleClass} href={mkHref(p)}>{p.title}</a>,
         ];
         const ref = p.metadata.kind === 'article' ? [
-            <span key="journal" className="bib-entry-booktitle">{` ${p.metadata.journal}, `}</span>,
+            <span key="journal" className="bib-entry-booktitle">{p.metadata.journal ? ` ${p.metadata.journal}, ` : '. '}</span>,
             <span key="volume" className="bib-entry-coords">{renderJournalCoords(p.metadata)}</span>,
         ] : p.metadata.kind === 'incollection' || p.metadata.kind === 'inproceedings' ? [
-            <span key="prefix" className="bib-entry-sep"> In </span>,
+            <span key="prefix" className="bib-entry-sep">{p.metadata.booktitle ? ' In ' : ''}</span>,
             <span key="book" className="bib-entry-booktitle">{p.metadata.booktitle}</span>,
-            <span key="pages" className="bib-entry-coords">{renderProceedingPages(p.metadata)}</span>,
+            <span key="pages" className="bib-entry-coords">{renderProceedingPages(p.metadata, !!p.metadata.booktitle)}</span>,
         ] : p.metadata.kind === 'phdthesis' || p.metadata.kind === 'masterthesis' ? [
-            <span key="school" className="bib-entry-coords"> {p.metadata.school}</span>,
-            <span key="period" className="bib-entry-sep">. </span>,
+            <span key="school" className="bib-entry-coords">{p.metadata.school ? ` ${p.metadata.school}` : ''}</span>,
+            <span key="pages" className="bib-entry-coords">{renderProceedingPages(p.metadata, !!p.metadata.school)}</span>,
         ] : p.metadata.kind === 'incomplete' ? [
             <span key="ellipsis" className="bib-entry-missing"> ???</span>,
             <span key="pages" className="bib-entry-coords">{renderProceedingPages(p.metadata)}</span>,
         ] : assertExhaustive(p.metadata.kind);
         const year = <span key="year" className="bib-entry-year">{p.year}.</span>
-        return <React.Fragment key={hash(p)}>
+        return <React.Fragment key={i}>
             <div className="bib-entry-number">{mkEnumeratedLabel(props.enumStyle, i + 1)}</div>
             <div className="bib-entry-par">{[...authors, ...title, ...ref, year]}</div>
         </React.Fragment>;
@@ -64,12 +65,22 @@ export const Bibliography = (props: {
 
 const renderJournalCoords = (m: BibMeta & { kind: 'article' }) => {
     const maybeNumber = m.number ? `(${m.number})` : '';
-    const maybePages = m.pages ? typeof m.pages === 'string' ? `:${m.pages}` : `:${m.pages.from}–${m.pages.to}` : '';
-    return `${m.volume}${maybeNumber}${maybePages}, `;
+    const coords = `${m.volume ?? ''}${maybeNumber}`;
+    const details = [
+        m.publicationNumber ? `article ${m.publicationNumber}` : '',
+        m.pages ? typeof m.pages === 'string' ? m.pages : `${m.pages.from}–${m.pages.to}` : '',
+    ].filter(Boolean).join(', ');
+    const ref = coords && details ? `${coords}:${details}` : coords || details;
+    return ref ? `${ref}, ` : '';
 }
 
-const renderProceedingPages = (m: BibMeta) =>
-    m.pages ? typeof m.pages === 'string' ? `, ${m.pages}. ` : `, pages ${m.pages.from}–${m.pages.to}. ` : '. ';
+const renderProceedingPages = (m: BibMeta, hasVenue = true) => {
+    const details = [
+        m.publicationNumber ? `article ${m.publicationNumber}` : '',
+        m.pages ? typeof m.pages === 'string' ? m.pages : `pages ${m.pages.from}–${m.pages.to}` : '',
+    ].filter(Boolean).join(', ');
+    return details ? `${hasVenue ? ', ' : '. '}${details}. ` : '. ';
+}
 
 const mkHref = (p: Publication) => p.metadata.link ? p.metadata.link.toString() : p.url.toString();
 

@@ -20,7 +20,7 @@ export const mkStoryline = (
     const orderedAuthors = [protagonist.id, ...(mostFrequentKeys(authors, limit || -1))];
     let meetings: number[][] = [];
     for (const publ of publications) {
-        const meeting = publ.authors
+        const meeting = identifiedAuthors(publ)
             .map(contributor => orderedAuthors.indexOf(contributor.id))
             .filter(idx => idx >= 0);
         if (meeting.length > 0) { meetings.push(_.sortBy(meeting)); }
@@ -30,9 +30,13 @@ export const mkStoryline = (
     return [{ authorIds: orderedAuthors, meetings }, allAuthors];
 };
 
+// Credit order/duplicates remain in the bibliography, not in meeting membership.
+const identifiedAuthors = (publication: Publication): Author[] =>
+    _.uniqBy(publication.authors.filter((author): author is Author => author.id !== null), author => author.id);
+
 export const countCoauthors = (publications: Publication[], protagonist: string) => {
     const authors: Map<string, readonly [Author, number]> = new Map();
-    publications.flatMap(p => p.authors).forEach(contributor => {
+    publications.flatMap(identifiedAuthors).forEach(contributor => {
         const tmp = authors.get(contributor.id);
         if (tmp) { authors.set(contributor.id, [tmp[0], tmp[1] + 1]); }
         else { authors.set(contributor.id, [contributor, 1]); }

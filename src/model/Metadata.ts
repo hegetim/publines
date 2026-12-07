@@ -11,6 +11,9 @@ export interface Author {
     id: string,
 }
 
+// Unresolved credits are display-only; selectable authors always have a PID.
+export type AuthorCredit = Author | { id: null, name: string };
+
 export interface AuthorSearchHit {
     author: Author,
     description: string,
@@ -18,7 +21,7 @@ export interface AuthorSearchHit {
 
 export interface Publication {
     title: string,
-    authors: Author[],
+    authors: AuthorCredit[],
     metadata: BibMeta,
     year: number,
     url: URL,
@@ -30,19 +33,19 @@ type MayHasLink = { link: URL | undefined };
 
 export type BibMeta = ({
     kind: 'article',
-    journal: string,
-    volume: string,
-    number: number | undefined,
+    journal: string | undefined,
+    volume: string | undefined,
+    number: string | undefined,
 } | {
     kind: 'inproceedings' | 'incollection',
-    booktitle: string,
+    booktitle: string | undefined,
 } | {
     kind: 'phdthesis' | 'masterthesis',
-    school: string,
+    school: string | undefined,
 } | {
     kind: 'incomplete',
     desc: string,
-}) & MayHasLink & MayHasPages;
+}) & MayHasLink & MayHasPages & { publicationNumber?: string };
 
 export const excludeInformalOpts = ['none', 'all', 'repeated'] as const;
 export type ExcludeInformal = TupleToUnion<typeof excludeInformalOpts>;
