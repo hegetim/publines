@@ -18,6 +18,11 @@ module.exports = merge(common, {
         compress: true,
         open: true,
         static: './build',
+        proxy: [{
+            context: ['/tiny-dblp/api'],
+            target: 'http://127.0.0.1:8080',
+            pathRewrite: { '^/tiny-dblp': '' },
+        }],
     },
     stats: {
         errorDetails: true,

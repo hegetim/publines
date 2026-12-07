@@ -32,7 +32,9 @@ export interface DataConfig {
     coauthorCap: number | false,
 }
 
-export const dataSources = ['dblp', 'playground'] as const;
+// Keep the first two positions: shared links encode these by index.
+// 'dblp' remains the DBLP dataset, now served by the snapshot backend.
+export const dataSources = ['dblp', 'playground', 'dblp-live'] as const;
 
 export interface AlgoConfig {
     realization: TupleToUnion<typeof realizationAlgos>,

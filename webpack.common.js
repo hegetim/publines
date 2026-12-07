@@ -6,11 +6,17 @@ const path = require('path');
 const HtmlWebpackPlugin = require('html-webpack-plugin');
 const MiniCssExtractPlugin = require("mini-css-extract-plugin");
 const CopyPlugin = require('copy-webpack-plugin');
+const { DefinePlugin } = require('webpack');
+const apiBase = process.env.TINY_DBLP_API_BASE || 'https://hegetim.uber.space/tiny-dblp/api/v1/';
+const apiOrigin = apiBase.startsWith('/') && !apiBase.startsWith('//')
+    ? '' : new URL(apiBase).origin;
 
 module.exports = {
     entry: './src/index.tsx',
     plugins: [
+        new DefinePlugin({ PUBLICATION_API_BASE: JSON.stringify(apiBase) }),
         new HtmlWebpackPlugin({
+            publicationApiOrigin: apiOrigin,
             template: 'src/static/index.html',
             favicon: 'src/static/favicon.ico',
             chunks: ['main'],

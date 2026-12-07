@@ -39,14 +39,49 @@ npm run build
 
 to create a production build.
 
-The resulting artifacts can be found in the `./build` directory.  You may host
-these locally for testing for example using the python webserver:
+The resulting artifacts can be found in the `./build` directory for production
+hosting. For local development, start tiny-dblp on `127.0.0.1:8080` (see
+[Publication Data Backend](#publication-data-backend)), then run the development
+server from the repository root:
 
 ```
-cd ./build
-python3 -m http.server
+TINY_DBLP_API_BASE=/tiny-dblp/api/v1/ npm start
 ```
 
+Open `http://localhost:5173` in your browser.
+
+
+Publication Data Backend
+------------------------
+
+The default provider is a DBLP snapshot served by tiny-dblp. Production builds
+use `https://hegetim.uber.space/tiny-dblp/api/v1/`. Override this at build time
+with `TINY_DBLP_API_BASE` (an absolute URL or origin-relative path), for example:
+
+```
+TINY_DBLP_API_BASE=/tiny-dblp/api/v1/ npm run build
+```
+
+The build adds the configured backend origin to the Content Security Policy.
+For cross-origin deployments the reverse proxy must allow the frontend origin
+with CORS and expose `Retry-After`; TLS and compression also belong to the proxy.
+
+The development command above uses an origin-relative API base. Webpack listens
+on `0.0.0.0:5173` and proxies `/tiny-dblp/api/` to the backend on `127.0.0.1:8080`,
+removing the `/tiny-dblp` prefix. Production hosting must provide its own reverse
+proxy when using an origin-relative API base; the development proxy is not part
+of the production build.
+
+Settings still offers **dblp.org (legacy API)**, using the retained JSON/XML
+adapter. It may fail while DBLP's anti-bot protection affects browser requests;
+there is no automatic fallback to it. Existing shared links retain their encoding:
+the original DBLP provider now selects the snapshot, and playground stays unchanged.
+The legacy provider was appended without shifting existing enum positions.
+
+Search waits for the backend's advertised settings, debounces requests, and shows
+alias/affiliation and partial/truncated-result hints. Failed requests can be
+retried manually, honoring `Retry-After`. Bibliographies are complete or an error;
+there is no partial-data fallback or persistent browser bibliography cache.
 
 Configure the Imprint
 ---------------------

@@ -29,7 +29,7 @@ export const Settings = (props: { config: UserConfig, updateConfig: (f: (c: User
                 <SelectInput<DataConfig['source']> classNames={['settings-select-provider']}
                     handle={src => props.updateConfig(dataSource(src))} value={props.config.data.source}
                     sanitize={sanitize(dataSources, props.config.data.source)}
-                    options={{ dblp: "dblp.org", playground: "playground" }} />
+                    options={{ dblp: "DBLP snapshot", playground: "playground", 'dblp-live': "dblp.org (legacy API)" }} />
                 <div className="settings-setting-label">exclude informal publications:</div>
                 <SelectInput<DataConfig['excludeInformal']> classNames={['settings-select-informal']}
                     value={props.config.data.excludeInformal} handle={x => props.updateConfig(excludeInformal(x))}

@@ -5,7 +5,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import './App.css';
 import _ from 'lodash';
-import * as Dblp from '../model/Dblp';
+import * as Lookup from '../model/AuthorLookup';
+import { LookupError, lookupError } from '../model/TinyDblp';
+import { LookupFailure } from './LookupFailure';
 import { Author, Publication, YearFilter, loadAuthor, mkFilter, saveAuthor } from '../model/Metadata';
 import { MainAuthor } from './MainAuthor';
 import { StorylineComponent } from './StorylineComponent';
@@ -23,23 +25,35 @@ const App = () => {
     const [publications, setPublications] = useState<FetchedPublications>();
     const [playgroundData, setPlaygroundData] = useState<PlaygroundData>({ meetings: [] });
 
+    const [loadAttempt, setLoadAttempt] = useState(0);
+    const [notice, setNotice] = useState('');
+
     const handleAuthorChanged = useCallback((author: Author) => {
         setPublications('loading');
         setMainAuthor(author);
-        Dblp.loadPublications(author.id).then(fetched => {
-            if (fetched === 'error' || fetched === 'not_ok') {
-                setPublications('error');
-            } else {
-                let parsed: Publication[] | 'error' = Dblp.parsePublications(fetched.raw);
-                if (parsed !== 'error') { parsed = _.sortBy(parsed, p => p.year); }
-                setPublications(parsed);
-            }
-        });
+        setLoadAttempt(n => n + 1);
         saveToUrl(author, undefined);
-    }, [setPublications, setMainAuthor]);
+    }, []);
+
+    useEffect(() => {
+        if (!mainAuthor) { setPublications(undefined); setNotice(''); return; }
+        if (config.data.source === 'playground') { return; }
+        const controller = new AbortController();
+        setPublications('loading');
+        setNotice('');
+        Lookup.loadPublications(config.data.source, mainAuthor, controller.signal).then(result => {
+            if (controller.signal.aborted) { return; }
+            setMainAuthor(result.author);
+            setNotice(result.notice);
+            setPublications(_.sortBy(result.publications, p => p.year));
+        }).catch(error => {
+            if (!controller.signal.aborted) { setPublications(lookupError(error)); }
+        });
+        return () => controller.abort();
+    }, [mainAuthor?.id, config.data.source, loadAttempt]);
 
     const handlePlaygroundRevert = useCallback(() => {
-        if (publications && mainAuthor && publications !== 'error' && publications !== 'loading') {
+        if (Array.isArray(publications) && mainAuthor) {
             const { story } = handlePublications(publications, mainAuthor, config);
             return fromStoryline(story);
         } else {
@@ -57,11 +71,10 @@ const App = () => {
 
     const applyFromUrl = useCallback(() => {
         restoreFromUrl().then(res => {
-            console.log(res);
-            if (res.mainAuthor) { handleAuthorChanged(res.mainAuthor); }
-            if (res.settings) { setConfig(res.settings); }
+            setMainAuthor(current => current?.id === res.mainAuthor?.id ? current : res.mainAuthor);
+            setConfig(res.settings ?? Conf.configDefaults);
         })
-    }, [handleAuthorChanged, setConfig]);
+    }, []);
 
     useEffect(() => {
         applyFromUrl();
@@ -73,31 +86,35 @@ const App = () => {
     return <div className="App">
         <h1>Publines</h1>
         <p className='intro-par'>Visualize joint publications with your coauthors over time.</p>
-        {config.data.source === 'dblp'
-            ? <MainAuthor author={mainAuthor} setAuthor={handleAuthorChanged} fetchAuthors={fetchAuthors} />
+        {config.data.source !== 'playground'
+            ? <MainAuthor key={config.data.source} author={mainAuthor} setAuthor={handleAuthorChanged} source={config.data.source} />
             : <Playground data={playgroundData} setData={setPlaygroundData} rebuildData={handlePlaygroundRevert} />}
         <Settings config={config} updateConfig={updateConfig} />
-        {config.data.source === 'dblp'
-            ? <PublicationsComponent publications={publications} mainAuthor={mainAuthor} config={config}
-                setMainAuthor={handleAuthorChanged} />
+        {config.data.source !== 'playground'
+            ? <React.Fragment>
+                {notice && Array.isArray(publications) && <p className="lookup-notice">{notice}</p>}
+                <PublicationsComponent publications={publications} mainAuthor={mainAuthor} config={config}
+                    setMainAuthor={handleAuthorChanged} retry={() => setLoadAttempt(n => n + 1)} />
+            </React.Fragment>
             : <PublicationsComponent publications={fakePublications(playgroundData)} mainAuthor={fakeMainAuthor}
-                config={config} setMainAuthor={handleAuthorChanged} />}
+                config={config} setMainAuthor={handleAuthorChanged} retry={() => {}} />}
         <Imprint />
     </div>;
 }
 
-type FetchedPublications = Publication[] | 'error' | 'loading' | undefined;
+type FetchedPublications = Publication[] | LookupError | 'loading' | undefined;
 
 const PublicationsComponent = (props: {
     publications: FetchedPublications,
     mainAuthor: Author | undefined,
     setMainAuthor: (a: Author) => void,
     config: Conf.UserConfig,
+    retry: () => void,
 }) => {
     if (!props.publications || !props.mainAuthor) {
         return [];
-    } else if (props.publications === 'error') {
-        return <span className='story-main-error'>Could not load publications</span>;
+    } else if (props.publications instanceof LookupError) {
+        return <div className='story-main-error'><LookupFailure error={props.publications} retry={props.retry} /></div>;
     } else if (props.publications === 'loading') {
         return <Loading className={['story-main-loading']} />;
     } else if (props.publications.length === 0) {
@@ -126,11 +143,9 @@ const mkYearFilter = (excludeOld: Conf.DataConfig['excludeOld']): YearFilter => 
     return { fromIncl: currentYear - excludeOld, toIncl: currentYear };
 }
 
-const fetchAuthors = (s: string) => Dblp.findAuthor(s)
-    .then(res => res === 'not_ok' || res === 'error' ? 'error' : Dblp.mkSuggestions(res));
-
 const saveToUrl = async (mainAuthor: Author | undefined, settings: Conf.UserConfig | undefined) => {
     if (!mainAuthor && !settings) { return; }
+    const settingsString = settings ? await Conf.store(settings) : undefined;
     const url = new URL(window.location.href);
     var dirty = false;
     if (mainAuthor) {
@@ -141,8 +156,7 @@ const saveToUrl = async (mainAuthor: Author | undefined, settings: Conf.UserConf
             dirty = true;
         }
     }
-    if (settings) {
-        const settingsString = await Conf.store(settings);
+    if (settingsString !== undefined) {
         if (url.searchParams.get('s') !== settingsString) {
             url.searchParams.set('s', settingsString);
             // console.log("updated settings url");
