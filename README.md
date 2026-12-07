@@ -55,7 +55,8 @@ Open `http://localhost:5173` in your browser.
 Publication Data Backend
 ------------------------
 
-The default provider is a DBLP snapshot served by tiny-dblp. Production builds
+The default provider is a DBLP snapshot served by
+[tiny-dblp](https://github.com/hegetim/tiny-dblp). Production builds
 use `https://hegetim.uber.space/tiny-dblp/api/v1/`. Override this at build time
 with `TINY_DBLP_API_BASE` (an absolute URL or origin-relative path), for example:
 
