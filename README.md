@@ -22,7 +22,8 @@ Host Your Own Instance
 ----------------------
 
 Publines is a React webapp written in TypeScript and provides a webpack build
-script.  When building it yourself the only prerequisite is npm.
+script. Building it requires Node.js and npm; serving publication data also
+requires access to a compatible backend, as described below.
 
 Download the repository and run
 
